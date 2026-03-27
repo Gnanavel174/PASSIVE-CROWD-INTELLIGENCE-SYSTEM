@@ -1,0 +1,1191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>CrowdSense — LiDAR Crowd Intelligence</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@300;400;500&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet"/>
+<style>
+  :root {
+    --bg: #080c10;
+    --surface: #0d1117;
+    --surface2: #131923;
+    --border: rgba(99,179,237,0.12);
+    --border2: rgba(99,179,237,0.22);
+    --accent: #38bdf8;
+    --accent2: #0ea5e9;
+    --red: #ef4444;
+    --amber: #f59e0b;
+    --green: #22c55e;
+    --text: #e2e8f0;
+    --text2: #94a3b8;
+    --text3: #475569;
+    --font-display: 'Syne', sans-serif;
+    --font-mono: 'DM Mono', monospace;
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-mono);
+    font-size: 13px;
+    line-height: 1.6;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Scanline overlay */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,0.04) 2px, rgba(0,0,0,0.04) 4px);
+    pointer-events: none;
+    z-index: 9999;
+  }
+
+  /* Grid background */
+  body::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(56,189,248,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(56,189,248,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* NAV */
+  nav {
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    z-index: 100;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 2rem;
+    height: 56px;
+    background: rgba(8,12,16,0.92);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+  }
+  .nav-logo {
+    font-family: var(--font-display);
+    font-size: 18px;
+    font-weight: 800;
+    color: var(--accent);
+    letter-spacing: -0.5px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .nav-logo-dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--accent);
+    animation: blink 1.2s infinite;
+  }
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.2} }
+  .nav-links {
+    display: flex;
+    gap: 2rem;
+    list-style: none;
+  }
+  .nav-links a {
+    color: var(--text2);
+    text-decoration: none;
+    font-size: 12px;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    transition: color .2s;
+  }
+  .nav-links a:hover { color: var(--accent); }
+  .nav-status {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11px;
+    color: var(--green);
+  }
+  .live-dot {
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: var(--green);
+    animation: blink 1.4s infinite;
+  }
+
+  /* HERO */
+  .hero {
+    position: relative;
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    padding: 100px 2rem 4rem;
+    z-index: 1;
+    overflow: hidden;
+  }
+  .hero-content { max-width: 620px; }
+  .hero-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11px;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: var(--accent);
+    border: 1px solid var(--border2);
+    padding: 5px 14px;
+    border-radius: 2px;
+    margin-bottom: 2rem;
+  }
+  .hero-title {
+    font-family: var(--font-display);
+    font-size: clamp(40px, 6vw, 72px);
+    font-weight: 800;
+    line-height: 1.0;
+    color: var(--text);
+    margin-bottom: 1.5rem;
+    letter-spacing: -2px;
+  }
+  .hero-title span { color: var(--accent); }
+  .hero-desc {
+    font-family: var(--font-mono);
+    color: var(--text2);
+    font-size: 14px;
+    line-height: 1.8;
+    margin-bottom: 2.5rem;
+    max-width: 480px;
+  }
+  .hero-cta {
+    display: flex;
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+  .btn-primary {
+    background: var(--accent);
+    color: #000;
+    padding: 12px 28px;
+    border: none;
+    font-family: var(--font-mono);
+    font-weight: 500;
+    font-size: 13px;
+    cursor: pointer;
+    border-radius: 2px;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    text-decoration: none;
+    display: inline-block;
+    transition: background .2s, transform .15s;
+  }
+  .btn-primary:hover { background: #7dd3fc; transform: translateY(-1px); }
+  .btn-secondary {
+    background: transparent;
+    color: var(--accent);
+    padding: 12px 28px;
+    border: 1px solid var(--border2);
+    font-family: var(--font-mono);
+    font-size: 13px;
+    cursor: pointer;
+    border-radius: 2px;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    text-decoration: none;
+    display: inline-block;
+    transition: border-color .2s, color .2s;
+  }
+  .btn-secondary:hover { border-color: var(--accent); color: #7dd3fc; }
+
+  /* Hero radar animation */
+  .hero-visual {
+    position: absolute;
+    right: -80px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 560px;
+    height: 560px;
+    opacity: 0.18;
+  }
+  .radar-ring {
+    position: absolute;
+    border-radius: 50%;
+    border: 1px solid var(--accent);
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+  }
+  .radar-sweep {
+    position: absolute;
+    width: 50%; height: 50%;
+    top: 0; left: 50%;
+    transform-origin: bottom left;
+    background: conic-gradient(from 0deg, transparent 300deg, rgba(56,189,248,0.6) 360deg);
+    border-radius: 0 100% 0 0;
+    animation: sweep 3s linear infinite;
+  }
+  @keyframes sweep { from{transform:rotate(0deg)} to{transform:rotate(360deg)} }
+
+  /* STATS BAR */
+  .stats-bar {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    gap: 0;
+    border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+  }
+  .stat-item {
+    padding: 1.5rem 2rem;
+    border-right: 1px solid var(--border);
+  }
+  .stat-item:last-child { border-right: none; }
+  .stat-label {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    color: var(--text3);
+    margin-bottom: 6px;
+  }
+  .stat-value {
+    font-family: var(--font-display);
+    font-size: 32px;
+    font-weight: 700;
+    color: var(--text);
+    line-height: 1;
+  }
+  .stat-unit {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--text2);
+    margin-top: 4px;
+  }
+
+  /* SECTIONS */
+  section { position: relative; z-index: 1; padding: 5rem 2rem; }
+  .section-label {
+    font-size: 10px;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 1rem;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .section-label::before {
+    content: '';
+    display: inline-block;
+    width: 24px; height: 1px;
+    background: var(--accent);
+  }
+  .section-title {
+    font-family: var(--font-display);
+    font-size: clamp(28px, 4vw, 44px);
+    font-weight: 700;
+    letter-spacing: -1px;
+    color: var(--text);
+    margin-bottom: 1rem;
+  }
+  .section-desc {
+    color: var(--text2);
+    font-size: 14px;
+    max-width: 540px;
+    line-height: 1.8;
+    margin-bottom: 3rem;
+  }
+
+  /* FEATURES GRID */
+  .features-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 1px;
+    background: var(--border);
+    border: 1px solid var(--border);
+  }
+  .feature-card {
+    background: var(--surface);
+    padding: 2rem;
+    transition: background .2s;
+    position: relative;
+    overflow: hidden;
+  }
+  .feature-card:hover { background: var(--surface2); }
+  .feature-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+    background: var(--accent);
+    transform: scaleX(0);
+    transition: transform .3s;
+    transform-origin: left;
+  }
+  .feature-card:hover::before { transform: scaleX(1); }
+  .feature-icon {
+    width: 40px; height: 40px;
+    border: 1px solid var(--border2);
+    border-radius: 4px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 18px;
+    margin-bottom: 1rem;
+    background: var(--surface2);
+  }
+  .feature-title {
+    font-family: var(--font-display);
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--text);
+    margin-bottom: 8px;
+  }
+  .feature-desc {
+    color: var(--text2);
+    font-size: 12px;
+    line-height: 1.8;
+  }
+  .feature-badge {
+    display: inline-block;
+    margin-top: 12px;
+    font-size: 10px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--accent);
+    border: 1px solid var(--border2);
+    padding: 3px 8px;
+    border-radius: 2px;
+  }
+
+  /* DASHBOARD SECTION */
+  .dashboard-section { background: var(--surface); padding: 3rem 2rem; }
+  .dash-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 1.5rem;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding-bottom: 1rem;
+    border-bottom: 1px solid var(--border);
+  }
+  .dash-title {
+    font-family: var(--font-display);
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .dash-controls { display: flex; gap: 8px; flex-wrap: wrap; }
+  .scene-btn {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    padding: 6px 14px;
+    border: 1px solid var(--border2);
+    background: transparent;
+    color: var(--text2);
+    cursor: pointer;
+    border-radius: 2px;
+    transition: all .2s;
+  }
+  .scene-btn:hover, .scene-btn.active { background: var(--accent); color: #000; border-color: var(--accent); }
+
+  /* METRICS ROW */
+  .metrics-row {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+    gap: 1px;
+    background: var(--border);
+    border: 1px solid var(--border);
+    margin-bottom: 1px;
+  }
+  .metric-cell {
+    background: var(--bg);
+    padding: 1rem 1.25rem;
+  }
+  .mc-label {
+    font-size: 9px;
+    text-transform: uppercase;
+    letter-spacing: 0.15em;
+    color: var(--text3);
+    margin-bottom: 6px;
+  }
+  .mc-value {
+    font-family: var(--font-display);
+    font-size: 26px;
+    font-weight: 700;
+    color: var(--text);
+    transition: color .4s;
+  }
+  .mc-value.green { color: var(--green); }
+  .mc-value.amber { color: var(--amber); }
+  .mc-value.red { color: var(--red); }
+  .mc-sub { font-size: 10px; color: var(--text3); margin-top: 2px; }
+
+  /* PANELS */
+  .dash-panels {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 1px;
+    background: var(--border);
+    border: 1px solid var(--border);
+  }
+  @media(max-width: 900px) { .dash-panels { grid-template-columns: 1fr 1fr; } }
+  @media(max-width: 580px) { .dash-panels { grid-template-columns: 1fr; } }
+  .dash-panel {
+    background: var(--bg);
+    padding: 1.25rem;
+  }
+  .panel-title {
+    font-size: 9px;
+    text-transform: uppercase;
+    letter-spacing: 0.18em;
+    color: var(--text3);
+    margin-bottom: 1rem;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .panel-title::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--border);
+  }
+
+  /* ZONES */
+  .zone-list { display: flex; flex-direction: column; gap: 8px; }
+  .zone-row { display: flex; flex-direction: column; gap: 4px; }
+  .zone-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .zone-name { font-size: 12px; color: var(--text2); }
+  .zone-pct { font-size: 12px; font-weight: 500; }
+  .zone-bar-bg {
+    height: 5px;
+    background: var(--surface2);
+    border-radius: 1px;
+    overflow: hidden;
+  }
+  .zone-bar-fg {
+    height: 100%;
+    border-radius: 1px;
+    transition: width .6s cubic-bezier(.4,0,.2,1), background .4s;
+  }
+
+  /* FLOW */
+  .flow-list { display: flex; flex-direction: column; gap: 10px; }
+  .flow-item { display: flex; align-items: center; gap: 10px; }
+  .flow-gate { font-size: 11px; color: var(--text3); width: 46px; }
+  .flow-bars { flex: 1; display: flex; flex-direction: column; gap: 3px; }
+  .fbar-wrap { height: 14px; background: var(--surface2); border-radius: 1px; overflow: hidden; }
+  .fbar-in {
+    height: 100%;
+    background: var(--accent);
+    border-radius: 1px;
+    display: flex;
+    align-items: center;
+    padding-left: 5px;
+    font-size: 9px;
+    color: #000;
+    font-weight: 500;
+    white-space: nowrap;
+    transition: width .6s;
+  }
+  .fbar-out {
+    height: 100%;
+    background: #fb923c;
+    border-radius: 1px;
+    display: flex;
+    align-items: center;
+    padding-left: 5px;
+    font-size: 9px;
+    color: #000;
+    font-weight: 500;
+    white-space: nowrap;
+    transition: width .6s;
+  }
+
+  /* OCCUPANCY RING */
+  .occ-wrap { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; gap: 12px; }
+  .occ-svg-wrap { position: relative; width: 120px; height: 120px; }
+  .occ-svg-wrap svg { transform: rotate(-90deg); }
+  .occ-center {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+  .occ-num {
+    font-family: var(--font-display);
+    font-size: 24px;
+    font-weight: 700;
+    color: var(--text);
+    line-height: 1;
+  }
+  .occ-label { font-size: 9px; color: var(--text3); margin-top: 2px; }
+  .occ-details { text-align: center; }
+  .occ-cap { font-size: 12px; color: var(--text2); }
+
+  /* ALERTS */
+  .alerts-panel { background: var(--bg); padding: 1.25rem; border-top: 1px solid var(--border); }
+  .alert-list { display: flex; flex-direction: column; gap: 6px; }
+  .alert-item {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    padding: 10px 12px;
+    background: var(--surface);
+    border-left: 2px solid transparent;
+    border-radius: 2px;
+    transition: border-color .4s;
+  }
+  .alert-item.info { border-left-color: var(--accent); }
+  .alert-item.warn { border-left-color: var(--amber); }
+  .alert-item.danger {
+    border-left-color: var(--red);
+    animation: pulse-border 1.2s infinite;
+  }
+  @keyframes pulse-border {
+    0%,100%{border-left-color: var(--red)}
+    50%{border-left-color: rgba(239,68,68,0.3)}
+  }
+  .alert-icon { font-size: 13px; margin-top: 1px; flex-shrink: 0; }
+  .alert-body { flex: 1; }
+  .alert-title-txt { font-size: 12px; font-weight: 500; color: var(--text); }
+  .alert-desc { font-size: 11px; color: var(--text2); margin-top: 2px; }
+  .alert-ts { font-size: 10px; color: var(--text3); margin-top: 2px; font-family: var(--font-mono); }
+  .no-alerts { font-size: 12px; color: var(--text3); padding: 10px 0; text-align: center; }
+
+  /* HOW IT WORKS */
+  .pipeline {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 0;
+    background: var(--border);
+    border: 1px solid var(--border);
+    counter-reset: step;
+  }
+  .pipeline-step {
+    background: var(--surface);
+    padding: 2rem;
+    position: relative;
+    counter-increment: step;
+  }
+  .pipeline-step::before {
+    content: counter(step, decimal-leading-zero);
+    font-family: var(--font-display);
+    font-size: 48px;
+    font-weight: 800;
+    color: rgba(56,189,248,0.08);
+    position: absolute;
+    top: 1rem; right: 1.25rem;
+    line-height: 1;
+    pointer-events: none;
+  }
+  .step-tag {
+    font-size: 9px;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 8px;
+  }
+  .step-title {
+    font-family: var(--font-display);
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--text);
+    margin-bottom: 8px;
+  }
+  .step-desc { font-size: 12px; color: var(--text2); line-height: 1.7; }
+
+  /* USE CASES */
+  .use-cases {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 12px;
+  }
+  .use-card {
+    border: 1px solid var(--border);
+    padding: 1.5rem;
+    border-radius: 2px;
+    background: var(--surface);
+    transition: border-color .2s, background .2s;
+    cursor: default;
+  }
+  .use-card:hover { border-color: var(--accent); background: var(--surface2); }
+  .use-icon { font-size: 24px; margin-bottom: 12px; }
+  .use-title {
+    font-family: var(--font-display);
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--text);
+    margin-bottom: 6px;
+  }
+  .use-desc { font-size: 12px; color: var(--text2); line-height: 1.7; }
+
+  /* CTA SECTION */
+  .cta-section {
+    text-align: center;
+    padding: 6rem 2rem;
+    background: var(--surface);
+    border-top: 1px solid var(--border);
+    position: relative;
+    z-index: 1;
+  }
+  .cta-title {
+    font-family: var(--font-display);
+    font-size: clamp(28px, 4vw, 48px);
+    font-weight: 800;
+    color: var(--text);
+    letter-spacing: -1.5px;
+    margin-bottom: 1rem;
+  }
+  .cta-title span { color: var(--accent); }
+  .cta-desc { color: var(--text2); font-size: 14px; max-width: 500px; margin: 0 auto 2.5rem; line-height: 1.8; }
+
+  /* FOOTER */
+  footer {
+    position: relative;
+    z-index: 1;
+    padding: 2rem;
+    border-top: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    background: var(--bg);
+  }
+  .footer-logo {
+    font-family: var(--font-display);
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--accent);
+  }
+  .footer-copy { font-size: 11px; color: var(--text3); }
+  .footer-links { display: flex; gap: 1.5rem; }
+  .footer-links a {
+    font-size: 11px;
+    color: var(--text3);
+    text-decoration: none;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+  }
+  .footer-links a:hover { color: var(--accent); }
+
+  /* ANIMATIONS */
+  .fade-in {
+    opacity: 0;
+    transform: translateY(20px);
+    transition: opacity .6s ease, transform .6s ease;
+  }
+  .fade-in.visible { opacity: 1; transform: none; }
+
+  /* SCROLLBAR */
+  ::-webkit-scrollbar { width: 6px; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 3px; }
+
+  /* CLOCK */
+  #clock { font-size: 11px; color: var(--text3); font-family: var(--font-mono); }
+</style>
+</head>
+<body>
+
+<!-- NAV -->
+<nav>
+  <div class="nav-logo">
+    <div class="nav-logo-dot"></div>
+    CrowdSense
+  </div>
+  <ul class="nav-links">
+    <li><a href="#features">Features</a></li>
+    <li><a href="#dashboard">Dashboard</a></li>
+    <li><a href="#pipeline">How It Works</a></li>
+    <li><a href="#usecases">Use Cases</a></li>
+  </ul>
+  <div class="nav-status">
+    <div class="live-dot"></div>
+    System live &nbsp;|&nbsp; <span id="clock">--:--:--</span>
+  </div>
+</nav>
+
+<!-- HERO -->
+<section class="hero">
+  <div class="hero-content">
+    <div class="hero-tag">
+      <div class="live-dot" style="width:6px;height:6px;"></div>
+      LiDAR-Powered Crowd Intelligence
+    </div>
+    <h1 class="hero-title">
+      See Every<br/>
+      <span>Person.</span><br/>
+      Prevent Every<br/>
+      Risk.
+    </h1>
+    <p class="hero-desc">
+      Real-time occupancy tracking, directional flow analysis, and AI-powered risk scoring — built for metro stations, temple halls, festival grounds, and high-density public venues.
+    </p>
+    <div class="hero-cta">
+      <a href="#dashboard" class="btn-primary">Live Demo</a>
+      <a href="#features" class="btn-secondary">Learn More</a>
+    </div>
+  </div>
+  <!-- Radar visual -->
+  <div class="hero-visual">
+    <div class="radar-sweep"></div>
+    <div class="radar-ring" style="width:100%;height:100%;"></div>
+    <div class="radar-ring" style="width:75%;height:75%;"></div>
+    <div class="radar-ring" style="width:50%;height:50%;"></div>
+    <div class="radar-ring" style="width:25%;height:25%;"></div>
+  </div>
+</section>
+
+<!-- STATS BAR -->
+<div class="stats-bar">
+  <div class="stat-item">
+    <div class="stat-label">Detection range</div>
+    <div class="stat-value">120<span style="font-size:18px;color:var(--text2)">m</span></div>
+    <div class="stat-unit">LiDAR field of view</div>
+  </div>
+  <div class="stat-item">
+    <div class="stat-label">Refresh rate</div>
+    <div class="stat-value">20<span style="font-size:18px;color:var(--text2)">Hz</span></div>
+    <div class="stat-unit">Real-time updates</div>
+  </div>
+  <div class="stat-item">
+    <div class="stat-label">Count accuracy</div>
+    <div class="stat-value">99<span style="font-size:18px;color:var(--text2)">%</span></div>
+    <div class="stat-unit">People counting</div>
+  </div>
+  <div class="stat-item">
+    <div class="stat-label">Alert latency</div>
+    <div class="stat-value">&lt;1<span style="font-size:18px;color:var(--text2)">s</span></div>
+    <div class="stat-unit">From detection to alert</div>
+  </div>
+  <div class="stat-item">
+    <div class="stat-label">Privacy safe</div>
+    <div class="stat-value">0</div>
+    <div class="stat-unit">No cameras, no faces</div>
+  </div>
+</div>
+
+<!-- FEATURES -->
+<section id="features" class="fade-in">
+  <div class="section-label">Core capabilities</div>
+  <h2 class="section-title">Everything you need<br/>to manage crowd safety</h2>
+  <p class="section-desc">Built on 3D LiDAR point clouds — no cameras, no facial recognition. Privacy-first by design.</p>
+
+  <div class="features-grid">
+    <div class="feature-card">
+      <div class="feature-icon">📡</div>
+      <div class="feature-title">People Counting</div>
+      <div class="feature-desc">Precise in/out counts per minute at every gate and door. Maintains real-time occupancy for each zone, room, and corridor.</div>
+      <div class="feature-badge">Real-time</div>
+    </div>
+    <div class="feature-card">
+      <div class="feature-icon">↔</div>
+      <div class="feature-title">Flow Direction</div>
+      <div class="feature-desc">Distinguishes inflow vs outflow by movement direction. Detects tailgating and enforces one-way flow corridors automatically.</div>
+      <div class="feature-badge">Bi-directional</div>
+    </div>
+    <div class="feature-card">
+      <div class="feature-icon">🔥</div>
+      <div class="feature-title">Density Heat Maps</div>
+      <div class="feature-desc">Continuous density computation across open areas. Identifies hot-zones forming before they become dangerous.</div>
+      <div class="feature-badge">Live mapping</div>
+    </div>
+    <div class="feature-card">
+      <div class="feature-icon">⚡</div>
+      <div class="feature-title">Risk Scoring</div>
+      <div class="feature-desc">AI-powered risk score per zone based on density, velocity, docking points, and flow convergence patterns.</div>
+      <div class="feature-badge">AI-powered</div>
+    </div>
+    <div class="feature-card">
+      <div class="feature-icon">👥</div>
+      <div class="feature-title">Dynamic Staff Deployment</div>
+      <div class="feature-desc">Mobile app alerts direct guards and volunteers to hot-zones in real time. Split queues, block paths, guide evacuations.</div>
+      <div class="feature-badge">Mobile-ready</div>
+    </div>
+    <div class="feature-card">
+      <div class="feature-icon">🔔</div>
+      <div class="feature-title">Physical Alerts</div>
+      <div class="feature-desc">Triggers ground LED rings, amber pole lights, and directional voice guides when density thresholds are breached.</div>
+      <div class="feature-badge">IoT integration</div>
+    </div>
+  </div>
+</section>
+
+<!-- LIVE DASHBOARD -->
+<section id="dashboard" class="fade-in" style="padding: 3rem 2rem;">
+  <div class="section-label">Live dashboard</div>
+  <h2 class="section-title">Real-time crowd intelligence</h2>
+  <p class="section-desc">Switch between scenarios to see how the system responds to crowd events.</p>
+
+  <div class="dashboard-section">
+    <div class="dash-topbar">
+      <div class="dash-title">
+        <div class="live-dot"></div>
+        Zone Command Center
+      </div>
+      <div class="dash-controls">
+        <button class="scene-btn active" onclick="setScene('normal',this)">Normal</button>
+        <button class="scene-btn" onclick="setScene('congestion',this)">Congestion</button>
+        <button class="scene-btn" onclick="setScene('surge',this)">Surge Risk</button>
+      </div>
+    </div>
+
+    <!-- METRICS -->
+    <div class="metrics-row">
+      <div class="metric-cell">
+        <div class="mc-label">Occupancy</div>
+        <div class="mc-value" id="m-occ">342</div>
+        <div class="mc-sub" id="m-cap">of 500 capacity</div>
+      </div>
+      <div class="metric-cell">
+        <div class="mc-label">Inflow / min</div>
+        <div class="mc-value green" id="m-in">+24</div>
+        <div class="mc-sub">Entry gates</div>
+      </div>
+      <div class="metric-cell">
+        <div class="mc-label">Outflow / min</div>
+        <div class="mc-value" id="m-out" style="color:#fb923c;">−18</div>
+        <div class="mc-sub">Exit gates</div>
+      </div>
+      <div class="metric-cell">
+        <div class="mc-label">Risk score</div>
+        <div class="mc-value green" id="m-risk">2.1</div>
+        <div class="mc-sub" id="m-risk-label">Low</div>
+      </div>
+      <div class="metric-cell">
+        <div class="mc-label">Active alerts</div>
+        <div class="mc-value" id="m-alerts">0</div>
+        <div class="mc-sub" id="m-alerts-label">All clear</div>
+      </div>
+      <div class="metric-cell">
+        <div class="mc-label">Staff deployed</div>
+        <div class="mc-value" id="m-staff">0</div>
+        <div class="mc-sub">Units active</div>
+      </div>
+    </div>
+
+    <!-- PANELS -->
+    <div class="dash-panels">
+      <!-- Zones -->
+      <div class="dash-panel">
+        <div class="panel-title">Density zones</div>
+        <div class="zone-list" id="zone-list"></div>
+      </div>
+
+      <!-- Flow -->
+      <div class="dash-panel">
+        <div class="panel-title">Gate flow</div>
+        <div class="flow-list" id="flow-list"></div>
+      </div>
+
+      <!-- Occupancy ring -->
+      <div class="dash-panel" style="display:flex;align-items:center;justify-content:center;">
+        <div class="occ-wrap">
+          <div class="panel-title" style="width:100%;">Capacity usage</div>
+          <div class="occ-svg-wrap">
+            <svg viewBox="0 0 120 120" width="120" height="120">
+              <circle cx="60" cy="60" r="50" fill="none" stroke="#1e293b" stroke-width="12"/>
+              <circle id="occ-arc" cx="60" cy="60" r="50" fill="none" stroke="#38bdf8" stroke-width="12"
+                stroke-linecap="round" stroke-dasharray="314.16" stroke-dashoffset="200"
+                style="transition: stroke-dashoffset .8s cubic-bezier(.4,0,.2,1), stroke .4s;"/>
+            </svg>
+            <div class="occ-center">
+              <div class="occ-num" id="occ-pct">68%</div>
+              <div class="occ-label">capacity</div>
+            </div>
+          </div>
+          <div class="occ-details">
+            <div class="occ-cap" id="occ-detail">342 / 500 people</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ALERTS -->
+    <div class="alerts-panel">
+      <div class="panel-title">Active alerts</div>
+      <div class="alert-list" id="alert-list"></div>
+    </div>
+  </div>
+</section>
+
+<!-- HOW IT WORKS -->
+<section id="pipeline" class="fade-in">
+  <div class="section-label">How it works</div>
+  <h2 class="section-title">From LiDAR pulse<br/>to crowd decision</h2>
+  <p class="section-desc">A five-stage pipeline from raw sensor data to actionable crowd intelligence in under one second.</p>
+
+  <div class="pipeline">
+    <div class="pipeline-step">
+      <div class="step-tag">Stage 01</div>
+      <div class="step-title">LiDAR Pulse</div>
+      <div class="step-desc">Pole-mounted LiDAR sensors emit 300,000+ laser pulses per second, mapping the space as a 3D point cloud at 20Hz.</div>
+    </div>
+    <div class="pipeline-step">
+      <div class="step-tag">Stage 02</div>
+      <div class="step-title">Point Cloud Processing</div>
+      <div class="step-desc">Ground plane removal and DBSCAN clustering isolate human silhouettes. Each cluster is tracked frame-to-frame with a Kalman filter.</div>
+    </div>
+    <div class="pipeline-step">
+      <div class="step-tag">Stage 03</div>
+      <div class="step-title">Track Analysis</div>
+      <div class="step-desc">Per-track velocity, heading, and crossing events (entry/exit) are computed. Direction gives in-flow vs out-flow. Speed gives density pressure.</div>
+    </div>
+    <div class="pipeline-step">
+      <div class="step-tag">Stage 04</div>
+      <div class="step-title">Risk Scoring</div>
+      <div class="step-desc">A risk score combines local density, average velocity, flow convergence, and historical patterns. Scores update every 500ms per zone.</div>
+    </div>
+    <div class="pipeline-step">
+      <div class="step-tag">Stage 05</div>
+      <div class="step-title">Response Triggers</div>
+      <div class="step-desc">Threshold breaches fire alerts to the dashboard, push notifications to staff mobile apps, and IoT commands to LED rings and speakers.</div>
+    </div>
+  </div>
+</section>
+
+<!-- USE CASES -->
+<section id="usecases" class="fade-in">
+  <div class="section-label">Deployment scenarios</div>
+  <h2 class="section-title">Built for high-density<br/>public spaces</h2>
+  <p class="section-desc">CrowdSense is deployed at entrances, corridors, bridges, and open plazas wherever crowds naturally form and funnel.</p>
+
+  <div class="use-cases">
+    <div class="use-card">
+      <div class="use-icon">🚇</div>
+      <div class="use-title">Metro Stations</div>
+      <div class="use-desc">Monitor concourses, platforms, and underpasses. Detect surge before trains arrive. Enforce one-way flow on narrow corridors.</div>
+    </div>
+    <div class="use-card">
+      <div class="use-icon">🛕</div>
+      <div class="use-title">Temple Halls</div>
+      <div class="use-desc">Count devotees entering and exiting the inner hall. Alert staff when hall capacity is near. Guide crowds during festival peaks.</div>
+    </div>
+    <div class="use-card">
+      <div class="use-icon">🎪</div>
+      <div class="use-title">Festival Grounds</div>
+      <div class="use-desc">Real-time density maps across open fields. Detect crowd compression near stages or gates. Deploy staff dynamically to flash points.</div>
+    </div>
+    <div class="use-card">
+      <div class="use-icon">🏟️</div>
+      <div class="use-title">Stadiums</div>
+      <div class="use-desc">Manage entry surges before kick-off and exit bottlenecks after matches. Track queue lengths at all gates simultaneously.</div>
+    </div>
+    <div class="use-card">
+      <div class="use-icon">🌉</div>
+      <div class="use-title">Bridges & Bottlenecks</div>
+      <div class="use-desc">LiDAR at both ends of narrow crossings monitors density and velocity. LED rings and voice guides activate automatically on threshold breach.</div>
+    </div>
+    <div class="use-card">
+      <div class="use-icon">🏪</div>
+      <div class="use-title">Retail & Malls</div>
+      <div class="use-desc">Occupancy tracking for fire code compliance. Queue length monitoring at checkout and service desks. Footfall analytics by zone.</div>
+    </div>
+  </div>
+</section>
+
+<!-- CTA -->
+<section class="cta-section">
+  <h2 class="cta-title">Ready to make your<br/>venue <span>crowd-safe?</span></h2>
+  <p class="cta-desc">Deploy CrowdSense at your venue. Get live occupancy, flow data, and risk alerts within hours of installation.</p>
+  <div style="display:flex;gap:14px;justify-content:center;flex-wrap:wrap;">
+    <a href="#dashboard" class="btn-primary">See Live Demo</a>
+    <a href="#" class="btn-secondary">Contact Sales</a>
+  </div>
+</section>
+
+<!-- FOOTER -->
+<footer>
+  <div class="footer-logo">CrowdSense</div>
+  <div class="footer-copy">© 2026 CrowdSense Intelligence Systems. Built for public safety.</div>
+  <div class="footer-links">
+    <a href="#">Privacy</a>
+    <a href="#">Docs</a>
+    <a href="#">API</a>
+    <a href="#">Contact</a>
+  </div>
+</footer>
+
+<script>
+// Clock
+function tick() {
+  document.getElementById('clock').textContent = new Date().toLocaleTimeString();
+}
+setInterval(tick, 1000); tick();
+
+// Scroll animations
+const obs = new IntersectionObserver(entries => {
+  entries.forEach(e => { if(e.isIntersecting) e.target.classList.add('visible'); });
+}, { threshold: 0.1 });
+document.querySelectorAll('.fade-in').forEach(el => obs.observe(el));
+
+// Scene data
+const SCENES = {
+  normal: {
+    occ: 342, cap: 500, inflow: 24, outflow: 18, risk: 2.1, riskLabel: 'Low', staff: 0,
+    zones: [
+      { name: 'Main Gate', pct: 38, level: 'low' },
+      { name: 'Concourse A', pct: 52, level: 'medium' },
+      { name: 'Bridge X', pct: 29, level: 'low' },
+      { name: 'Exit Plaza', pct: 44, level: 'medium' },
+      { name: 'Temple Hall', pct: 61, level: 'medium' },
+    ],
+    flows: [
+      { gate: 'Gate A', inflow: 14, outflow: 5 },
+      { gate: 'Gate B', inflow: 10, outflow: 6 },
+      { gate: 'Gate C', inflow: 3, outflow: 8 },
+      { gate: 'Gate D', inflow: 0, outflow: 4 },
+    ],
+    alerts: []
+  },
+  congestion: {
+    occ: 428, cap: 500, inflow: 38, outflow: 14, risk: 5.4, riskLabel: 'Moderate', staff: 3,
+    zones: [
+      { name: 'Main Gate', pct: 74, level: 'high' },
+      { name: 'Concourse A', pct: 88, level: 'high' },
+      { name: 'Bridge X', pct: 62, level: 'high' },
+      { name: 'Exit Plaza', pct: 45, level: 'medium' },
+      { name: 'Temple Hall', pct: 78, level: 'high' },
+    ],
+    flows: [
+      { gate: 'Gate A', inflow: 22, outflow: 4 },
+      { gate: 'Gate B', inflow: 16, outflow: 3 },
+      { gate: 'Gate C', inflow: 0, outflow: 7 },
+      { gate: 'Gate D', inflow: 0, outflow: 0 },
+    ],
+    alerts: [
+      { type: 'warn', icon: '⚡', title: 'Concourse A — high density', desc: 'Density 88%, crowd velocity slowing. Redirect staff now.', ts: '19:43:12' },
+      { type: 'warn', icon: '⚡', title: 'Gate A — unbalanced flow', desc: 'Inflow 22/min vs outflow 4/min. Bottleneck forming.', ts: '19:43:08' },
+      { type: 'info', icon: 'ℹ', title: 'LED ground ring activated — Bridge X', desc: 'Amber LED ring and voice guide engaged.', ts: '19:42:55' },
+    ]
+  },
+  surge: {
+    occ: 491, cap: 500, inflow: 55, outflow: 8, risk: 9.2, riskLabel: 'CRITICAL', staff: 6,
+    zones: [
+      { name: 'Main Gate', pct: 97, level: 'critical' },
+      { name: 'Concourse A', pct: 96, level: 'critical' },
+      { name: 'Bridge X', pct: 91, level: 'critical' },
+      { name: 'Exit Plaza', pct: 72, level: 'high' },
+      { name: 'Temple Hall', pct: 88, level: 'high' },
+    ],
+    flows: [
+      { gate: 'Gate A', inflow: 30, outflow: 2 },
+      { gate: 'Gate B', inflow: 25, outflow: 1 },
+      { gate: 'Gate C', inflow: 0, outflow: 5 },
+      { gate: 'Gate D', inflow: 0, outflow: 0 },
+    ],
+    alerts: [
+      { type: 'danger', icon: '🚨', title: 'CRITICAL — Stampede risk detected', desc: 'Main Gate + Concourse A >95% density, near-zero crowd velocity.', ts: '19:44:01' },
+      { type: 'danger', icon: '🚨', title: 'Capacity threshold breached', desc: '491 of 500. Close Gate A and Gate B immediately.', ts: '19:44:00' },
+      { type: 'warn', icon: '⚡', title: 'Bridge X — structural zone alert', desc: 'High density + low speed. LED rings set to red. Halt entry.', ts: '19:43:58' },
+      { type: 'info', icon: 'ℹ', title: '6 staff units deployed', desc: '3 to Main Gate, 2 to Bridge X, 1 to Exit Plaza.', ts: '19:43:50' },
+    ]
+  }
+};
+
+const ZONE_COLORS = {
+  low: '#22c55e', medium: '#f59e0b', high: '#f97316', critical: '#ef4444'
+};
+
+function render(s) {
+  const pct = Math.round(s.occ / s.cap * 100);
+
+  document.getElementById('m-occ').textContent = s.occ;
+  document.getElementById('m-cap').textContent = 'of ' + s.cap + ' capacity';
+  document.getElementById('m-in').textContent = '+' + s.inflow;
+  document.getElementById('m-out').textContent = '−' + s.outflow;
+
+  const rEl = document.getElementById('m-risk');
+  rEl.textContent = s.risk;
+  rEl.className = 'mc-value ' + (s.risk >= 8 ? 'red' : s.risk >= 4 ? 'amber' : 'green');
+  document.getElementById('m-risk-label').textContent = s.riskLabel;
+
+  const al = s.alerts.length;
+  const mAl = document.getElementById('m-alerts');
+  mAl.textContent = al;
+  mAl.className = 'mc-value ' + (al >= 2 ? 'red' : al === 1 ? 'amber' : '');
+  document.getElementById('m-alerts-label').textContent = al === 0 ? 'All clear' : al + ' need attention';
+
+  document.getElementById('m-staff').textContent = s.staff;
+
+  // Occupancy ring
+  const circ = 2 * Math.PI * 50;
+  const off = circ * (1 - pct / 100);
+  const arc = document.getElementById('occ-arc');
+  arc.setAttribute('stroke-dashoffset', off.toFixed(2));
+  arc.setAttribute('stroke', pct >= 90 ? '#ef4444' : pct >= 70 ? '#f59e0b' : '#38bdf8');
+  document.getElementById('occ-pct').textContent = pct + '%';
+  document.getElementById('occ-detail').textContent = s.occ + ' / ' + s.cap + ' people';
+
+  // Zones
+  document.getElementById('zone-list').innerHTML = s.zones.map(z => `
+    <div class="zone-row">
+      <div class="zone-meta">
+        <span class="zone-name">${z.name}</span>
+        <span class="zone-pct" style="color:${ZONE_COLORS[z.level]}">${z.pct}%</span>
+      </div>
+      <div class="zone-bar-bg">
+        <div class="zone-bar-fg" style="width:${z.pct}%;background:${ZONE_COLORS[z.level]};"></div>
+      </div>
+    </div>
+  `).join('');
+
+  // Flows
+  document.getElementById('flow-list').innerHTML = s.flows.map(f => `
+    <div class="flow-item">
+      <div class="flow-gate">${f.gate}</div>
+      <div class="flow-bars">
+        <div class="fbar-wrap">
+          <div class="fbar-in" style="width:${Math.round(f.inflow/30*100)}%">${f.inflow > 0 ? f.inflow+'/m ↑' : ''}</div>
+        </div>
+        <div class="fbar-wrap">
+          <div class="fbar-out" style="width:${Math.round(f.outflow/30*100)}%">${f.outflow > 0 ? f.outflow+'/m ↓' : ''}</div>
+        </div>
+      </div>
+    </div>
+  `).join('');
+
+  // Alerts
+  const al2 = document.getElementById('alert-list');
+  if (s.alerts.length === 0) {
+    al2.innerHTML = '<div class="no-alerts">— No active alerts. All zones within safe parameters. —</div>';
+  } else {
+    al2.innerHTML = s.alerts.map(a => `
+      <div class="alert-item ${a.type}">
+        <div class="alert-icon">${a.icon}</div>
+        <div class="alert-body">
+          <div class="alert-title-txt">${a.title}</div>
+          <div class="alert-desc">${a.desc}</div>
+          <div class="alert-ts">${a.ts}</div>
+        </div>
+      </div>
+    `).join('');
+  }
+}
+
+function setScene(name, btn) {
+  document.querySelectorAll('.scene-btn').forEach(b => b.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+  render(SCENES[name]);
+}
+
+render(SCENES['normal']);
+</script>
+</body>
+</html>
